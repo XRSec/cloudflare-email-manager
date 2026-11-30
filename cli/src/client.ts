@@ -88,6 +88,22 @@ export class CemClient {
     };
   }
 
+  async invokeApi(path: string, init: RequestInit = {}): Promise<{ status: number; json: any }> {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${this.token}`);
+    if (init.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers
+    });
+
+    const json = await res.json().catch(() => null);
+    return { status: res.status, json };
+  }
+
   health() {
     return this.requestJson<Record<string, unknown>>('/api/system/health');
   }

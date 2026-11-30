@@ -3,8 +3,11 @@ import { runCli } from './commands.ts';
 import { checkForCliUpdate } from './version.ts';
 
 async function main() {
-  await checkForCliUpdate();
-  await runCli(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (args[0] !== 'mcp') {
+    await checkForCliUpdate();
+  }
+  await runCli(args);
 }
 
 main().catch((error) => {

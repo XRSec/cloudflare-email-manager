@@ -15,7 +15,7 @@ import { jwtAuthMiddleware } from './middleware/auth';
 
 // 路由模块
 import { api } from './routes/api';
-import { createMcpRouter } from './routes/mcp';
+import { createMcpRouter, MCP_DISCOVERY_PATHS } from './routes/mcp';
 
 // 处理器模块
 import emailHandler from './handlers/email';
@@ -46,8 +46,10 @@ function applyStaticAssetCacheHeaders(response: Response): Response {
 app.use('*', cors({
     origin: '*',
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'Mcp-Session-Id'],
+    allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'Mcp-Session-Id', 'MCP-Protocol-Version'],
 }));
+
+const MCP_BYPASS_PATHS = new Set<string>(['/mcp', ...MCP_DISCOVERY_PATHS]);
 
 // 静态资源处理中间件 - 通过 ASSETS 绑定处理
 app.use('*', async (c, next) => {
@@ -55,8 +57,7 @@ app.use('*', async (c, next) => {
     if (
         c.env.ASSETS &&
         !c.req.path.startsWith('/api/') &&
-        c.req.path !== '/mcp' &&
-        c.req.path !== '/.well-known/mcp.json'
+        !MCP_BYPASS_PATHS.has(c.req.path)
     ) {
         const url = new URL(c.req.raw.url);
         const pathname = url.pathname;

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { extractVerificationInfo, stripHtmlToText } from '../../shared/verification.ts';
 import { CemClient, type EmailDetailItem, type EmailListItem } from './client.ts';
 import { getConfigPath, maskToken, readStoredConfig, resolveConfig, writeStoredConfig } from './config.ts';
+import { startStdioMcpServer } from './mcp.ts';
 import { CLI_VERSION } from './version.ts';
 
 export interface ParsedArgs {
@@ -124,6 +125,7 @@ Usage:
   cem delete <id>
   cem send --to <addr> --subject <subj> (--text <body> | --html <html>) [--from <addr>] [--method internal|cf|resend]
   cem forward <id> (--to <addr> [--method internal|cf|resend] [--from <addr>] | --channel <id>)
+  cem mcp
 `);
 }
 
@@ -177,6 +179,11 @@ export async function runCli(argv: string[]): Promise<void> {
   const asJson = Boolean(flags.json);
 
   switch (cmd) {
+    case 'mcp': {
+      await startStdioMcpServer((path, init) => client.invokeApi(path, init));
+      return;
+    }
+
     case 'health': {
       const data = await client.health();
       printJson(data);

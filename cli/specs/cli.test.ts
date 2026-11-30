@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { maskToken, readStoredConfig, writeStoredConfig } from '../src/config.ts';
 import { parseArgv } from '../src/commands.ts';
+import { startStdioMcpServer } from '../src/mcp.ts';
 import {
   CLI_VERSION,
   UPDATE_CHECK_TTL_MS,
@@ -129,4 +131,60 @@ test('throttles update check with 24h cache and writes hint only to stderr', asy
   });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('startStdioMcpServer handles JSON-RPC initialize, tools/list, tools/call, and notifications over stdio', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks: string[] = [];
+  output.on('data', (chunk) => chunks.push(String(chunk)));
+
+  const calls: string[] = [];
+  const serverPromise = startStdioMcpServer(
+    async (reqPath) => {
+      calls.push(reqPath);
+      return {
+        status: 200,
+        json: {
+          success: true,
+          data: {
+            total: 1,
+            items: [
+              {
+                id: 'e-1',
+                subject: 'OTP',
+                from: 'noreply@example.com',
+                to: 'u@example.com',
+                received_at: '2026-11-30T00:00:00Z',
+                status: 'unread',
+                verification: { code: '654321', links: [], primaryLink: null, preview: '654321' }
+              }
+            ]
+          }
+        }
+      };
+    },
+    input,
+    output
+  );
+
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })}\n`);
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })}\n`);
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_latest_verification', arguments: { recipient: 'u@example.com' } } })}\n`);
+  input.write('invalid-json\n');
+  input.end();
+
+  await serverPromise;
+
+  const lines = chunks.join('').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0].id, 1);
+  assert.equal(lines[0].result.protocolVersion, '2025-11-25');
+  assert.equal(lines[1].id, 2);
+  assert.equal(lines[1].result.tools.length, 7);
+  assert.equal(lines[2].id, 3);
+  assert.equal(lines[2].result.structuredContent.verification.code, '654321');
+  assert.equal(lines[3].error.code, -32700);
+  assert.equal(calls.length, 1);
 });
